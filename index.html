@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <title>Crypto Random Number Generator</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #101318;
+      color: #f3f5f7;
+    }
+    * { box-sizing: border-box; }
+    body {
+      min-height: 100vh;
+      margin: 0;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      background: radial-gradient(ellipse at top, #202a38 0, #101318 58%);
+    }
+    main {
+      width: min(100%, 430px);
+      padding: 26px;
+      border: 1px solid #303946;
+      border-radius: 22px;
+      background: #191f28;
+      box-shadow: 0 24px 70px #0006;
+    }
+    header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    h1 { margin: 0; font-size: 1.15rem; letter-spacing: -.02em; }
+    .pill {
+      padding: 5px 9px;
+      border-radius: 999px;
+      color: #9ce8ba;
+      background: #173526;
+      font-size: .72rem;
+      font-weight: 700;
+      letter-spacing: .04em;
+    }
+    .display {
+      margin: 24px 0;
+      padding: 24px 12px;
+      text-align: center;
+      border-radius: 16px;
+      background: #11161d;
+      border: 1px solid #29323e;
+    }
+    .eyebrow, label, .meta { color: #9ba8b7; }
+    .eyebrow { font-size: .7rem; font-weight: 700; letter-spacing: .12em; }
+    #result {
+      min-height: 3.3rem;
+      margin: 8px 0 4px;
+      font-size: clamp(2.4rem, 12vw, 3.4rem);
+      font-weight: 750;
+      letter-spacing: -.05em;
+      overflow-wrap: anywhere;
+      font-variant-numeric: tabular-nums;
+    }
+    .meta { font-size: .8rem; }
+    .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    label { display: block; margin-bottom: 7px; font-size: .82rem; }
+    input {
+      width: 100%;
+      padding: 12px;
+      border: 1px solid #3a4654;
+      border-radius: 10px;
+      outline: none;
+      background: #11161d;
+      color: inherit;
+      font: inherit;
+    }
+    input:focus { border-color: #83aaff; box-shadow: 0 0 0 3px #83aaff22; }
+    button {
+      width: 100%;
+      margin-top: 18px;
+      padding: 13px 16px;
+      border: 0;
+      border-radius: 11px;
+      background: #8bb4ff;
+      color: #101827;
+      font: inherit;
+      font-weight: 750;
+      cursor: pointer;
+    }
+    button:hover { background: #a4c4ff; }
+    button:active { transform: translateY(1px); }
+    button.secondary {
+      margin-top: 10px;
+      border: 1px solid #3a4654;
+      background: transparent;
+      color: #dce4ee;
+      font-weight: 600;
+    }
+    button.secondary:hover { background: #252e39; }
+    #error { min-height: 1.2em; margin: 12px 0 0; color: #ff9c9c; font-size: .82rem; }
+    footer {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      margin-top: 18px;
+      color: #9ba8b7;
+      font-size: .78rem;
+    }
+    @media (max-width: 360px) {
+      main { padding: 20px; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Crypto Randomizer</h1>
+      <span class="pill">SECURE RNG</span>
+    </header>
+
+    <section class="display" aria-live="polite">
+      <div class="eyebrow">RANDOM NUMBER</div>
+      <div id="result">—</div>
+      <div class="meta">Generated locally with the Web Crypto API</div>
+    </section>
+
+    <div class="fields">
+      <div>
+        <label for="min">Minimum</label>
+        <input id="min" type="number" step="1" value="1">
+      </div>
+      <div>
+        <label for="max">Maximum</label>
+        <input id="max" type="number" step="1" value="100">
+      </div>
+    </div>
+
+    <p id="error" role="alert"></p>
+    <button id="generate" type="button">Generate random number</button>
+    <button id="reset" class="secondary" type="button">Reset</button>
+
+    <footer>
+      <span>Generated this session</span>
+      <strong id="count">0</strong>
+    </footer>
+  </main>
+
+  <script>
+    "use strict";
+
+    // Uniformly distributed secure integer in the inclusive range [min, max].
+    // Uses one reusable 32-bit buffer (4 bytes) per draw.
+    function randomInt(min, max) {
+      if (!Number.isSafeInteger(min) ||
+          !Number.isSafeInteger(max) ||
+          min > max ||
+          max - min > 0xFFFFFFFF) {
+        throw new RangeError(
+          "Enter whole numbers with a range no larger than 4,294,967,295."
+        );
+      }
+
+      const range = max - min + 1;
+      const space = 0x100000000; // 2^32
+      const limit = Math.floor(space / range) * range;
+      const buffer = new Uint32Array(1);
+      let value;
+
+      do {
+        crypto.getRandomValues(buffer);
+        value = buffer[0];
+      } while (value >= limit);
+
+      return min + (value % range);
+    }
+
+    const minInput = document.getElementById("min");
+    const maxInput = document.getElementById("max");
+    const result = document.getElementById("result");
+    const error = document.getElementById("error");
+    const countDisplay = document.getElementById("count");
+    let count = 0;
+
+    document.getElementById("generate").addEventListener("click", () => {
+      try {
+        if (!globalThis.crypto || typeof crypto.getRandomValues !== "function") {
+          throw new Error("Web Crypto is unavailable. Open this file in a modern browser or secure context.");
+        }
+
+        const min = Number(minInput.value);
+        const max = Number(maxInput.value);
+        const number = randomInt(min, max);
+
+        result.textContent = number.toLocaleString();
+        error.textContent = "";
+        countDisplay.textContent = String(++count);
+      } catch (err) {
+        error.textContent = err.message || "Unable to generate a random number.";
+      }
+    });
+
+    document.getElementById("reset").addEventListener("click", () => {
+      result.textContent = "—";
+      error.textContent = "";
+      count = 0;
+      countDisplay.textContent = "0";
+      minInput.value = "1";
+      maxInput.value = "100";
+    });
+  </script>
+</body>
+</html>
